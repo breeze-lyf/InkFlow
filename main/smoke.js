@@ -169,6 +169,15 @@ async function runFuncSmoke() {
   grantFile(singleFile);
   const testFile = path.join(tmpDir, '测试文档.md');
   fs.writeFileSync(testFile, '# 测试\n\n原始内容。\n', 'utf-8');
+  const outlineFile = path.join(tmpDir, '大纲跳转长文档.md');
+  const outlineLines = ['# 大纲跳转长文档'];
+  for (let section = 1; section <= 6; section += 1) {
+    outlineLines.push('', `## ${section}. 章节 ${section}`, '');
+    for (let paragraph = 1; paragraph <= 120; paragraph += 1) {
+      outlineLines.push(`第 ${section} 节的第 ${paragraph} 段内容，用于验证长文档中的远距离大纲定位。`, '');
+    }
+  }
+  fs.writeFileSync(outlineFile, outlineLines.join('\n'), 'utf-8');
   fs.writeFileSync(path.join(tmpDir, 'local-vector.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><rect width="120" height="60" fill="#315d4c"/><text x="12" y="36" fill="white">Vector</text></svg>', 'utf-8');
   fs.writeFileSync(path.join(tmpDir, 'a&b.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><rect width="120" height="60" fill="#315d4c"/><text x="12" y="36" fill="white">Amp</text></svg>', 'utf-8');
 
@@ -239,6 +248,49 @@ async function runFuncSmoke() {
   await wait(1200);
   const anchorScrolled = await js(`(document.querySelector('.editor-host:not(.hidden) .vditor-ir > .vditor-reset')||{scrollTop:0}).scrollTop`);
   results.push(['toc-anchor', String(anchorClicked).startsWith('clicked:') && anchorScrolled > 100]);
+
+  // 6.6 侧栏大纲：模拟真实鼠标导致编辑器失焦后，点击远处章节必须立即定位
+  mainWin.webContents.send('menu:action', { action: 'open-path', payload: outlineFile });
+  await wait(3000);
+  await js(`App.toggleSidebar(true); App.switchPanel('outline')`);
+  await wait(300);
+  await js(`(document.querySelector('.editor-host:not(.hidden) .vditor-ir > .vditor-reset')||{}).scrollTop = 0`);
+  await wait(200);
+  const outlineClicked = await js(`(() => {
+    const items = document.querySelectorAll('#outline-list .outline-item');
+    if (!items.length) return '';
+    const item = [...items].find((candidate) => candidate.textContent.trim().startsWith('6.'))
+      || items[items.length - 1];
+    const editor = document.querySelector('.editor-host:not(.hidden) .vditor-ir > .vditor-reset');
+    const firstHeading = editor && editor.querySelector('h1,h2,h3,h4,h5,h6');
+    if (editor && firstHeading) {
+      editor.focus();
+      const range = document.createRange();
+      range.selectNodeContents(firstHeading);
+      range.collapse(true);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      editor.blur();
+    }
+    item.click();
+    return item.textContent;
+  })()`);
+  await wait(500);
+  const outlineState = await js(`(() => {
+    const scroller = document.querySelector('.editor-host:not(.hidden) .vditor-ir > .vditor-reset');
+    const headings = document.querySelectorAll('.editor-host:not(.hidden) .vditor-ir h1, .editor-host:not(.hidden) .vditor-ir h2, .editor-host:not(.hidden) .vditor-ir h3, .editor-host:not(.hidden) .vditor-ir h4, .editor-host:not(.hidden) .vditor-ir h5, .editor-host:not(.hidden) .vditor-ir h6');
+    const headingText = (heading) => heading.textContent.replace(/^#{1,6}\s*/, '').trim();
+    const target = [...headings].find((heading) => headingText(heading).startsWith('6.'))
+      || headings[headings.length - 1];
+    if (!scroller || !target) return { scrollTop: 0, distance: -1 };
+    return {
+      scrollTop: scroller.scrollTop,
+      distance: Math.abs(target.getBoundingClientRect().top - scroller.getBoundingClientRect().top),
+    };
+  })()`);
+  const outlinePassed = String(outlineClicked).startsWith('6.') && outlineState.scrollTop > 100 && outlineState.distance < 140;
+  results.push(['outline-jump', outlinePassed]);
 
   // 6.8 编辑区高度回归：内层滚动容器应接近满高（防 padding 挤压）
   const hRatio = await js(`(() => {

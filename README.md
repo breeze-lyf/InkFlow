@@ -61,7 +61,7 @@ Typora 把即时渲染做到了极致，但文件管理、标签页、命令面�
 - 异常退出自动恢复未命名与未落盘内容；成功保存或明确放弃后自动清理恢复草稿
 - 外部程序改动同一文稿时三方比对；冲突时暂停自动保存，由你选择载入、另存或明确覆盖
 - 重启自动恢复文档库、页签顺序、侧栏宽度与界面状态
-- **44 项自动化功能回归**：编辑、自动保存、单文件图片权限、富内容安全导出、树交互、格式快捷键全部有断言
+- **45 项自动化功能回归**：编辑、自动保存、单文件图片权限、富内容安全导出、树与大纲交互、格式快捷键全部有断言
 
 ## 格式支持
 
@@ -114,14 +114,14 @@ npm run dist:all     # 一次打包三平台
 
 ```bash
 npm test                 # 单元测试 + 全仓 JavaScript 语法扫描
-npm run test:smoke       # 源码功能冒烟，必须得到 44/44
-npm run test:packaged    # 自动定位 dist/ 下当前平台应用并复跑 44 项
+npm run test:smoke       # 源码功能冒烟，必须得到 45/45
+npm run test:packaged    # 自动定位 dist/ 下当前平台应用并复跑 45 项
 npm run version:check    # package / README / HANDOFF / 官网版本一致性
 npm run artifacts:check  # DMG / ZIP 结构与版本检查
 npm run verify           # test + version:check + test:smoke
 ```
 
-功能冒烟运行器会为每次执行创建独立的临时 user-data，清除 `NODE_OPTIONS` / `ELECTRON_RUN_AS_NODE`，并在结束后删除临时目录。它会同时检查退出码和 `44/44 passed` 汇总，避免 Electron 提前退出被误判为成功。
+功能冒烟运行器会为每次执行创建独立的临时 user-data，清除 `NODE_OPTIONS` / `ELECTRON_RUN_AS_NODE`，并在结束后删除临时目录。它会同时检查退出码和 `45/45 passed` 汇总，避免 Electron 提前退出被误判为成功。
 
 ## 项目结构
 

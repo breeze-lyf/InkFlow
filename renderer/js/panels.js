@@ -613,8 +613,10 @@ const Outline = {
     const els = this.headingEls();
     const target = els[index];
     if (target) {
-      target.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      // Vditor.focus() 会把长文档带回旧光标，因此必须先聚焦、再定位。
+      // 同时避免跨越数万像素的平滑动画让跳转看起来没有发生。
       Editor.focus();
+      target.scrollIntoView({ block: 'start', behavior: 'auto' });
     }
   },
 

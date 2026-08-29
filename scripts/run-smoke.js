@@ -16,7 +16,7 @@ const expected = Number(expectArg ? expectArg.slice('--expect='.length) : argv[e
 const timeoutMs = Number(process.env.INKFLOW_SMOKE_TIMEOUT_MS || 180000);
 
 if (!Number.isInteger(expected) || expected <= 0 || (source && packaged)) {
-  console.error('Usage: node scripts/run-smoke.js (--source|--packaged) [--expect 44]');
+  console.error('Usage: node scripts/run-smoke.js (--source|--packaged) [--expect 45]');
   process.exit(2);
 }
 
