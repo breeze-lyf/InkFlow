@@ -1,13 +1,13 @@
 # InkFlow 墨流 · 维护交接
 
-> 面向下一位维护者。最后更新：2026-08-29（v1.0.6）
+> 面向下一位维护者。最后更新：2026-08-30（v1.0.7）
 
 ## 1. 当前基线
 
 墨流是本地优先的桌面 Markdown 编辑器：Electron 43、Vditor 3.11.3 IR、Vanilla JavaScript。产品定位是 **Typora 的即时写感 + VSCode 式文档库工作流**。
 
 - 仓库：<https://github.com/breeze-lyf/InkFlow>
-- 最新发布：v1.0.6（macOS Apple Silicon，DMG / ZIP，未签名公证）
+- 最新发布：v1.0.7（macOS Apple Silicon，DMG / ZIP，未签名公证）
 - 功能冒烟基线：**45/45**
 - 正式导出：PDF、Word、PNG 长图、自包含 HTML
 - Windows / Linux：有构建配置与 CI，不代表实体机器发布验收已经完成

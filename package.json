@@ -1,7 +1,7 @@
 {
   "name": "inkflow",
   "productName": "InkFlow 墨流",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "优雅流畅的桌面 Markdown 编辑器 —— 即时渲染 · 文件库 · 命令面板",
   "main": "main/main.js",
   "author": "InkFlow",
