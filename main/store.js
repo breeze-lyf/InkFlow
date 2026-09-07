@@ -93,7 +93,8 @@ class Store {
         try {
           this.fs.copyFileSync(file, backup, fs.constants.COPYFILE_EXCL);
           this.fs.chmodSync(backup, 0o600);
-          const fd = this.fs.openSync(backup, 'r');
+          // Windows requires a writable handle to flush the preserved copy.
+          const fd = this.fs.openSync(backup, 'r+');
           try { this.fs.fsyncSync(fd); } finally { this.fs.closeSync(fd); }
           bestEffortSyncDirectory(path.dirname(file), this.fs);
           this.preservedPath = backup;

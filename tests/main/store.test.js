@@ -6,6 +6,34 @@ const test = require('node:test');
 
 const { MAX_STORE_BYTES, Store } = require('../../main/store');
 
+test('corrupt-store preservation flushes a writable handle before permitting new writes', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkflow-store-backup-flush-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'recovery.json');
+  fs.writeFileSync(file, '{damaged');
+  const handles = new Map();
+  let backupFlushed = false;
+  const fsImpl = Object.create(fs);
+  fsImpl.openSync = (target, flags, ...args) => {
+    const fd = fs.openSync(target, flags, ...args);
+    handles.set(fd, { target, flags });
+    return fd;
+  };
+  fsImpl.fsyncSync = (fd) => {
+    const handle = handles.get(fd);
+    if (handle.target.includes('.corrupt-')) {
+      if (handle.flags === 'r') throw new Error('read-only handles cannot be flushed on Windows');
+      backupFlushed = true;
+    }
+    return fs.fsyncSync(fd);
+  };
+  const store = new Store(file, {}, { fsImpl, preserveCorrupt: true });
+  assert.equal(backupFlushed, true);
+  assert.equal(store.loadBarrier, '');
+  assert.equal(fs.readFileSync(store.preservedPath, 'utf8'), '{damaged');
+  assert.deepEqual(store.set('drafts', []), { ok: true });
+});
+
 test('unreadable or malformed existing stores cannot be silently overwritten', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkflow-store-read-failure-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
