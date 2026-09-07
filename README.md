@@ -87,7 +87,7 @@ Typora 把即时渲染做到了极致，但文件管理、标签页、命令面�
 
 官网（含下载入口）：**[inkflow.yufeng.fun](https://inkflow.yufeng.fun)**
 
-当前发布 **v1.0.7**，提供 **macOS (Apple Silicon)** 安装包。从 [Releases](https://github.com/breeze-lyf/InkFlow/releases) 下载 `InkFlow 墨流-x.y.z-arm64.dmg`，拖入「应用程序」即可。Windows / Linux 已纳入持续构建，但尚不等同于对应实体机器上的发布验收。
+当前发布 **v1.0.8**，提供 **macOS (Apple Silicon)** 安装包。从 [Releases](https://github.com/breeze-lyf/InkFlow/releases) 下载 `InkFlow 墨流-x.y.z-arm64.dmg`，拖入「应用程序」即可。Windows / Linux 已纳入持续构建，但尚不等同于对应实体机器上的发布验收。
 
 首次启动自动在文档目录创建「墨流示例」库，30 秒看完全部能力。
 

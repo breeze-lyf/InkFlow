@@ -1,20 +1,20 @@
 # InkFlow 墨流 · 维护交接
 
-> 面向下一位维护者。最后更新：2026-08-30（v1.0.7）
+> 面向下一位维护者。最后更新：2026-09-07（v1.0.8）
 
 ## 1. 当前基线
 
 墨流是本地优先的桌面 Markdown 编辑器：Electron 43、Vditor 3.11.3 IR、Vanilla JavaScript。产品定位是 **Typora 的即时写感 + VSCode 式文档库工作流**。
 
 - 仓库：<https://github.com/breeze-lyf/InkFlow>
-- 最新发布：v1.0.7（macOS Apple Silicon，DMG / ZIP，未签名公证）
-- 当前工作区功能冒烟基线：**48/48**（已发布 v1.0.7 的基线为 45/45）
+- 最新发布：v1.0.8（macOS Apple Silicon，DMG / ZIP，未签名公证）
+- 功能冒烟基线：**48/48**
 - 正式导出：PDF、Word、PNG 长图、自包含 HTML
 - Windows / Linux：有构建配置与 CI，不代表实体机器发布验收已经完成
 
 术语先读 [CONTEXT.md](CONTEXT.md)，完整边界见 [架构概览](docs/architecture/overview.md) 和 [数据安全](docs/data-safety.md)。
 
-当前工作区新增恢复文件损坏保护、恢复专用工作线程及积压快照合并、跨目录另存为图片处理、快速打开扫描缓存与不完整提示。版本号仍为 v1.0.7，未创建新发布；恢复数据继续使用原 `recovery.json` 格式。测试新增另存为期间继续输入、损坏原件保护与实际图片重开验证。
+v1.0.8 新增恢复文件损坏保护、恢复专用工作线程及积压快照合并、跨目录另存为图片处理、快速打开扫描缓存与不完整提示，并包含长文档大纲跳转修复。恢复数据继续使用原 `recovery.json` 格式。测试覆盖另存为期间继续输入、损坏原件保护与实际图片重开。
 
 ## 2. 三分钟上手
 
