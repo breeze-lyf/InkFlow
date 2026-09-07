@@ -75,11 +75,20 @@ function normalizeDraft(input, now = Date.now) {
 class RecoveryStore {
   constructor(file, { store, now = Date.now, maxBytes } = {}) {
     this.maxBytes = boundedLimit(maxBytes, MAX_RECOVERY_STORE_BYTES);
-    this.store = store || new Store(file, { drafts: [] }, { maxBytes: this.maxBytes });
+    this.store = store || new Store(file, { drafts: [] }, {
+      maxBytes: this.maxBytes,
+      preserveCorrupt: true,
+      validate: (value) => Array.isArray(value.drafts)
+        && value.drafts.length <= MAX_RECOVERY_DRAFTS
+        && value.drafts.every((draft) => normalizeDraft(draft) !== null),
+    });
     this.now = now;
   }
 
   get() {
+    if (this.store.loadError) {
+      return { ok: false, error: this.store.loadError, preservedPath: this.store.preservedPath, drafts: [] };
+    }
     const drafts = this._drafts().map((draft) => ({ ...draft }));
     return { ok: true, drafts };
   }
@@ -113,7 +122,9 @@ class RecoveryStore {
     if (recoveryJsonUpperBound(drafts, this.maxBytes) > this.maxBytes) {
       return { ok: false, error: '恢复草稿持久化总量超过限制' };
     }
-    return this.store.set('drafts', drafts);
+    const result = this.store.set('drafts', drafts);
+    if (result.ok) this.store.loadError = '';
+    return result;
   }
 
   remove(key) {

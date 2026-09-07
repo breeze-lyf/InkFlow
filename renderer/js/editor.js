@@ -100,6 +100,11 @@ const Editor = {
     if (this.activeKey === from) this.activeKey = to;
   },
 
+  setValueForKey(key, markdown) {
+    const inst = this.instances.get(key);
+    if (inst && inst.ready) inst.vditor.setValue(markdown, false);
+  },
+
   has(key) {
     return this.instances.has(key);
   },

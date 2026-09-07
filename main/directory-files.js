@@ -65,22 +65,34 @@ async function walkMarkdown(root, {
   maxDepth = 8,
   maxFiles = 2000,
   maxEntries = 10000,
+  report = false,
 } = {}) {
   const out = [];
   let visitedEntries = 0;
+  const reasons = new Set();
+  const visitedDirectories = new Set();
+  let rootError = '';
 
   const walk = async (dir, depth) => {
-    if (depth > maxDepth || out.length >= maxFiles || visitedEntries >= maxEntries) return;
+    if (depth > maxDepth) { reasons.add('depth'); return; }
+    if (out.length >= maxFiles) { reasons.add('files'); return; }
+    if (visitedEntries >= maxEntries) { reasons.add('entries'); return; }
     let names;
     try {
+      const canonical = await fsPromises.realpath(dir);
+      if (visitedDirectories.has(canonical)) return;
+      visitedDirectories.add(canonical);
       names = await fsPromises.readdir(dir);
-    } catch {
+    } catch (error) {
+      reasons.add('unreadable');
+      if (depth === 0) rootError = error.message;
       return;
     }
 
     for (const name of names) {
-      if (out.length >= maxFiles || visitedEntries >= maxEntries) break;
       if (name.startsWith('.') || name === 'node_modules') continue;
+      if (out.length >= maxFiles) { reasons.add('files'); break; }
+      if (visitedEntries >= maxEntries) { reasons.add('entries'); break; }
       visitedEntries += 1;
       const full = path.join(dir, name);
       if (!allows(full)) continue;
@@ -88,6 +100,7 @@ async function walkMarkdown(root, {
       try {
         stat = await fsPromises.stat(full);
       } catch {
+        reasons.add('unreadable');
         continue;
       }
       if (stat.isDirectory()) {
@@ -100,7 +113,36 @@ async function walkMarkdown(root, {
 
   await walk(root, 0);
   out.sort((a, b) => b.mtime - a.mtime);
-  return out;
+  return report ? {
+    ok: !rootError, files: out, incomplete: reasons.size > 0,
+    reasons: [...reasons], error: rootError,
+  } : out;
 }
 
-module.exports = { readDirectory, walkMarkdown };
+class MarkdownIndex {
+  constructor({ walk = walkMarkdown, ttlMs = 30000, now = Date.now } = {}) {
+    this.walk = walk;
+    this.ttlMs = ttlMs;
+    this.now = now;
+    this.cached = null;
+  }
+
+  invalidate() { this.cached = null; }
+
+  get(root, options = {}) {
+    const current = this.cached;
+    if (current && current.root === root && this.now() - current.at < this.ttlMs) return current.promise;
+    const entry = { root, at: this.now() };
+    this.cached = entry;
+    entry.promise = Promise.resolve().then(() => this.walk(root, { ...options, report: true })).then((result) => {
+      if ((!result.ok || result.incomplete) && this.cached === entry) this.cached = null;
+      return result;
+    }, (error) => {
+      if (this.cached === entry) this.cached = null;
+      throw error;
+    });
+    return entry.promise;
+  }
+}
+
+module.exports = { readDirectory, walkMarkdown, MarkdownIndex };

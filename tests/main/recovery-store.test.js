@@ -110,3 +110,28 @@ test('recovery rejects an aggregate JSON payload over its persistence budget wit
   assert.match(result.error, /总量|持久化|限制/);
   assert.deepEqual(recovery.get().drafts.map((draft) => draft.key), ['first']);
 });
+
+test('malformed recovery is reported and its original bytes survive new writes and restart', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkflow-corrupt-recovery-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'recovery.json');
+  const original = '{"drafts":[{"content":"unfinished work"';
+  fs.writeFileSync(file, original);
+  const recovery = new RecoveryStore(file);
+  const loaded = recovery.get();
+  assert.equal(loaded.ok, false);
+  assert.equal(fs.readFileSync(loaded.preservedPath, 'utf8'), original);
+  assert.equal(fs.readFileSync(file, 'utf8'), original);
+  assert.deepEqual(recovery.save({ key: 'new', content: 'new work' }), { ok: true });
+  assert.equal(fs.readFileSync(loaded.preservedPath, 'utf8'), original);
+  assert.equal(new RecoveryStore(file).get().drafts[0].content, 'new work');
+});
+
+test('valid JSON with an invalid recovery schema is preserved instead of discarded', (t) => {
+  const recovery = createRecovery(t);
+  const file = recovery.store.file;
+  fs.writeFileSync(file, '{"drafts":[null]}');
+  const reopened = new RecoveryStore(file);
+  assert.equal(reopened.get().ok, false);
+  assert.equal(fs.readFileSync(reopened.get().preservedPath, 'utf8'), '{"drafts":[null]}');
+});

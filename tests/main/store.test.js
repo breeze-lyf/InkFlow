@@ -6,6 +6,19 @@ const test = require('node:test');
 
 const { MAX_STORE_BYTES, Store } = require('../../main/store');
 
+test('unreadable or malformed existing stores cannot be silently overwritten', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkflow-store-read-failure-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'recovery.json');
+  fs.writeFileSync(file, '{damaged');
+  const fsImpl = Object.create(fs);
+  fsImpl.copyFileSync = () => { throw new Error('backup unavailable'); };
+  const store = new Store(file, { drafts: [] }, { fsImpl, preserveCorrupt: true, logger: { error() {} } });
+  assert.match(store.loadError, /备份失败/);
+  assert.equal(store.set('drafts', []).ok, false);
+  assert.equal(fs.readFileSync(file, 'utf8'), '{damaged');
+});
+
 test('Store falls back safely without reading or parsing an existing file over its byte limit', (t) => {
   assert.equal(Number.isSafeInteger(MAX_STORE_BYTES), true);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkflow-store-oversized-'));

@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld('ink', {
   // 文件
   readFile: (p) => ipcRenderer.invoke('fs:read-file', p),
   writeFile: (p, content, options) => ipcRenderer.invoke('fs:write-file', { path: p, content, options }),
+  prepareSaveAs: (from, to, content) => ipcRenderer.invoke('fs:prepare-save-as', { from, to, content }),
   readDir: (p, opts) => ipcRenderer.invoke('fs:read-dir', p, opts),
   create: (parent, name, isDir) => ipcRenderer.invoke('fs:create', { parent, name, isDir }),
   rename: (from, to) => ipcRenderer.invoke('fs:rename', { from, to }),

@@ -14,7 +14,7 @@
 
 - [ ] `npm ci`
 - [ ] `npm test`
-- [ ] `npm run test:smoke`，结果必须为 `45/45 passed`。
+- [ ] `npm run test:smoke`，结果必须为 `48/48 passed`。
 - [ ] `npm run pack:mac` 后运行 `npm run test:packaged`。
 - [ ] 在 CI 中确认 macOS、Windows、Linux 的 unit、syntax 和本平台 pack 全绿。
 - [ ] 复核四种导出中的图片、表格、Mermaid、ECharts、Markmap 与 KaTeX。

@@ -967,6 +967,57 @@ async function runFuncSmoke() {
   await wait(600);
   results.push(['theme-toggle', true]);
 
+  const saveAsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkflow-save-as-smoke-'));
+  const sourceDoc = path.join(saveAsDir, 'old', 'note.md');
+  const copyDoc = path.join(saveAsDir, 'new', 'copy.md');
+  fs.mkdirSync(path.join(saveAsDir, 'old', 'assets'), { recursive: true });
+  fs.mkdirSync(path.join(saveAsDir, 'new'));
+  fs.copyFileSync(path.join(projectRoot, 'assets', 'icon.png'), path.join(saveAsDir, 'old', 'assets', 'image.png'));
+  fs.writeFileSync(sourceDoc, '# 另存为图片\n\n![图片](assets/image.png)\n');
+  grantFolder(saveAsDir);
+  env.INKFLOW_TEST_SAVEPATH = copyDoc;
+  const savedWithImages = await js(`(async () => {
+    await App.openFile(${JSON.stringify(sourceDoc)});
+    const ok = await App.saveAs();
+    if (!ok || App.activeTab().path !== ${JSON.stringify(copyDoc)}) return false;
+    await App.closeTab(App.active);
+    await App.openFile(${JSON.stringify(copyDoc)});
+    const deadline = Date.now() + 4000;
+    while (Date.now() < deadline) {
+      const img = Editor.activeHost().querySelector('img');
+      if (img && img.complete && img.naturalWidth > 0) return true;
+      await new Promise(r => setTimeout(r, 50));
+    }
+    return false;
+  })()`);
+  delete env.INKFLOW_TEST_SAVEPATH;
+  results.push(['save-as-images-reopen', savedWithImages === true]);
+
+  const recoveryRoundTrip = await js(`(async () => {
+    const key = 'untitled:smoke-worker';
+    const saved = await ink.saveRecovery({ key, content: '工作线程恢复验证', savedValue: '' });
+    const loaded = await ink.getRecovery();
+    const removed = await ink.removeRecovery(key);
+    return saved.ok && loaded.ok && loaded.drafts.some(d => d.key === key && d.content === '工作线程恢复验证') && removed.ok;
+  })()`);
+  results.push(['recovery-worker-roundtrip', recoveryRoundTrip === true]);
+
+  const searchDir = path.join(saveAsDir, 'large-library');
+  fs.mkdirSync(searchDir);
+  for (let i = 0; i < 2001; i++) fs.writeFileSync(path.join(searchDir, `${i}.md`), '# search');
+  const partialSearch = await js(`(async () => {
+    const folder = App.folder;
+    try {
+      App.folder = ${JSON.stringify(searchDir)};
+      await Overlay.open('quick');
+      const status = document.querySelector('#overlay-status');
+      return !status.hidden && status.textContent.includes('结果不完整') && Overlay._fileCache.length === 2000;
+    } finally { Overlay.close(); App.folder = folder; }
+  })()`);
+  results.push(['quick-open-incomplete-warning', partialSearch === true]);
+  await js(`App.closeTab(App.active, true)`);
+  fs.rmSync(saveAsDir, { recursive: true, force: true });
+
   try { fs.rmSync(singleFileDir, { recursive: true, force: true }); } catch {}
 
   let failed = 0;

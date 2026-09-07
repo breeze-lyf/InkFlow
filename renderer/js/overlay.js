@@ -21,19 +21,31 @@ const Overlay = {
     const overlay = $('#overlay');
     const input = $('#overlay-input');
     overlay.classList.remove('hidden');
+    this.items = [];
+    this.filtered = [];
+    this.selected = 0;
+    $('#overlay-list').replaceChildren?.();
+    this._setStatus(mode === 'quick' && App.folder ? '正在扫描文档库…' : '');
     input.value = '';
+    input.focus();
     input.placeholder = mode === 'palette'
       ? '输入命令…'
       : (App.folder ? '输入文件名快速跳转…' : '搜索最近文件，或打开新文件…');
 
     if (mode === 'quick') {
-      const [folderFiles, recent] = await Promise.all([
+      const [library, recent] = await Promise.all([
         App.folder
-          ? Promise.resolve().then(() => ink.walkMd(App.folder)).catch(() => [])
+          ? Promise.resolve().then(() => ink.walkMd(App.folder)).catch(() => ({ ok: false, files: [] }))
           : Promise.resolve([]),
         Promise.resolve().then(() => ink.getRecent()).catch(() => []),
       ]);
       if (!this._isCurrentRequest(requestSeq, mode, overlay)) return false;
+      const folderFiles = Array.isArray(library) ? library : (library.files || []);
+      this._setStatus(library.ok === false
+        ? '文档库读取失败，仍可搜索最近文件或使用“打开文件”。'
+        : library.incomplete
+          ? `仅搜索已扫描的 ${folderFiles.length} 篇文档，结果不完整。可打开较小的文件夹或使用“打开文件”。`
+          : '');
       this._fileCache = folderFiles;
       this.items = QuickOpen.buildItems({
         folderFiles,
@@ -47,10 +59,12 @@ const Overlay = {
     }
     if (!this._isCurrentRequest(requestSeq, mode, overlay)) return false;
     this._filter();
-    setTimeout(() => {
-      if (this._isCurrentRequest(requestSeq, mode, overlay)) input.focus();
-    }, 30);
     return true;
+  },
+
+  _setStatus(message) {
+    const status = $('#overlay-status');
+    if (status) { status.textContent = message; status.hidden = !message; }
   },
 
   close() {

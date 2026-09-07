@@ -4,7 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 
-const { readDirectory, walkMarkdown } = require('../../main/directory-files');
+const { readDirectory, walkMarkdown, MarkdownIndex } = require('../../main/directory-files');
 
 function withTempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkflow-dir-'));
@@ -35,6 +35,10 @@ test('markdown walking has hard file-count and depth boundaries', async (t) => {
   }
   const limited = await walkMarkdown(large, { allows: () => true });
   assert.equal(limited.length, 2000);
+  const report = await walkMarkdown(large, { report: true });
+  assert.equal(report.incomplete, true);
+  assert.ok(report.reasons.includes('files'));
+  assert.equal(report.files.length, 2000);
 
   const deep = withTempDir(t);
   let cursor = deep;
@@ -47,6 +51,37 @@ test('markdown walking has hard file-count and depth boundaries', async (t) => {
   const names = walked.map((entry) => entry.name);
   assert.equal(names.includes('level-8.md'), true);
   assert.equal(names.includes('level-9.md'), false);
+});
+
+test('directory index shares scans and invalidates without resurrecting old results', async () => {
+  let resolve;
+  let calls = 0;
+  const index = new MarkdownIndex({ walk: () => {
+    calls++;
+    return new Promise((done) => { resolve = done; });
+  } });
+  const old = index.get('/notes');
+  assert.equal(index.get('/notes'), old);
+  await Promise.resolve();
+  const finishOld = resolve;
+  index.invalidate();
+  const fresh = index.get('/notes');
+  await Promise.resolve();
+  finishOld({ ok: true, files: ['stale'] });
+  await old;
+  resolve({ ok: true, files: ['fresh'] });
+  assert.deepEqual((await fresh).files, ['fresh']);
+  assert.equal(index.get('/notes'), fresh);
+  assert.equal(calls, 2);
+});
+
+test('exact scan limits do not claim missing results and read failures are explicit', async (t) => {
+  const dir = withTempDir(t);
+  fs.writeFileSync(path.join(dir, 'one.md'), 'one');
+  assert.equal((await walkMarkdown(dir, { maxFiles: 1, report: true })).incomplete, false);
+  const failure = await walkMarkdown(path.join(dir, 'missing'), { report: true });
+  assert.equal(failure.ok, false);
+  assert.equal(failure.incomplete, true);
 });
 
 test('markdown walking also caps visited entries when a tree contains many directories', async (t) => {

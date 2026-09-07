@@ -8,11 +8,13 @@
 
 - 仓库：<https://github.com/breeze-lyf/InkFlow>
 - 最新发布：v1.0.7（macOS Apple Silicon，DMG / ZIP，未签名公证）
-- 功能冒烟基线：**45/45**
+- 当前工作区功能冒烟基线：**48/48**（已发布 v1.0.7 的基线为 45/45）
 - 正式导出：PDF、Word、PNG 长图、自包含 HTML
 - Windows / Linux：有构建配置与 CI，不代表实体机器发布验收已经完成
 
 术语先读 [CONTEXT.md](CONTEXT.md)，完整边界见 [架构概览](docs/architecture/overview.md) 和 [数据安全](docs/data-safety.md)。
+
+当前工作区新增恢复文件损坏保护、恢复专用工作线程及积压快照合并、跨目录另存为图片处理、快速打开扫描缓存与不完整提示。版本号仍为 v1.0.7，未创建新发布；恢复数据继续使用原 `recovery.json` 格式。测试新增另存为期间继续输入、损坏原件保护与实际图片重开验证。
 
 ## 2. 三分钟上手
 
@@ -21,11 +23,11 @@ npm ci
 npm start
 
 npm test                 # 单元测试 + JavaScript 语法扫描
-npm run test:smoke       # 源码 Electron 功能冒烟，严格核对 45/45
+npm run test:smoke       # 源码 Electron 功能冒烟，严格核对 48/48
 npm run verify           # test + 版本一致性 + 源码功能冒烟
 
 npm run pack:mac         # 当前平台 unpacked 应用
-npm run test:packaged    # 自动定位 dist/ 当前平台应用，严格核对 45/45
+npm run test:packaged    # 自动定位 dist/ 当前平台应用，严格核对 48/48
 npm run dist             # macOS DMG + ZIP
 ```
 
@@ -33,7 +35,7 @@ npm run dist             # macOS DMG + ZIP
 
 - 为每次运行建立独立临时 user-data；
 - 清除 `NODE_OPTIONS`、`ELECTRON_RUN_AS_NODE` 和残留测试变量；
-- 同时检查进程退出码与 `45/45 passed`；
+- 同时检查进程退出码与 `48/48 passed`；
 - 超时终止并删除临时目录；
 - 对打包测试支持 `INKFLOW_PACKAGED_EXECUTABLE=/绝对路径` 显式指定程序。
 
@@ -133,7 +135,7 @@ tests/                        独立规则测试
 | `npm test` | 单元测试与全部项目 JavaScript 语法扫描 |
 | `npm run test:unit` | Node 内置 test runner；自动发现 `tests/` 与 `scripts/tests/` |
 | `npm run test:syntax` | 用当前 Node 对 main、renderer、scripts、tests 执行 `--check` |
-| `npm run test:smoke` | 源码功能冒烟，必须恰好 `45/45` |
+| `npm run test:smoke` | 源码功能冒烟，必须恰好 `48/48` |
 | `npm run test:packaged` | 当前平台 unpacked 应用功能冒烟 |
 | `npm run version:check` | package、README、HANDOFF、site、docs 公开版本一致性 |
 | `npm run artifacts:check` | macOS DMG / ZIP 包络、大小、版本和更新元数据 |

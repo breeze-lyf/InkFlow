@@ -5,11 +5,11 @@ const os = require('os');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { Store } = require('./store');
-const { RecoveryStore } = require('./recovery-store');
+const { RecoveryClient } = require('./recovery-client');
 const { PathGrants } = require('./path-grants');
 const { assertTrustedIpcSender } = require('./ipc-security');
 const { readDocument, writeDocument } = require('./document-files');
-const { readDirectory, walkMarkdown } = require('./directory-files');
+const { readDirectory, MarkdownIndex } = require('./directory-files');
 const { FileWatchRegistry } = require('./file-watch');
 const { prepareExportPayload } = require('./export-security');
 const { startupFailure } = require('./startup');
@@ -27,6 +27,7 @@ const { startAssetServer } = require('./server');
 const { buildMenu } = require('./menu');
 const { createSmokeRunner } = require('./smoke');
 const { DISPLAY_NAME, preserveUserDataLocation } = require('./app-identity');
+const { prepareSaveAsAssets } = require('./save-as-assets');
 
 const isSmoke = process.env.SMOKE === '1';
 preserveUserDataLocation(app, { isSmoke });
@@ -45,7 +46,9 @@ let pendingOpenFiles = [];
 // 文档库目录监听：外部新增/删除/修改文件时通知渲染端无感刷新
 let fsWatcher = null;
 let fsWatchTimer = null;
+const markdownIndex = new MarkdownIndex();
 function watchFolder(dir) {
+  markdownIndex.invalidate();
   if (fsWatcher) {
     try { fsWatcher.close(); } catch { /* 忽略 */ }
     fsWatcher = null;
@@ -53,6 +56,7 @@ function watchFolder(dir) {
   if (!dir) return;
   try {
     fsWatcher = fs.watch(dir, { recursive: true }, () => {
+      markdownIndex.invalidate();
       clearTimeout(fsWatchTimer);
       fsWatchTimer = setTimeout(() => {
         if (mainWin && !mainWin.isDestroyed()) {
@@ -80,7 +84,7 @@ const settings = new Store(path.join(userData, 'settings.json'), {
   activeTab: '',
 });
 const recentStore = new Store(path.join(userData, 'recent.json'), { files: [], folders: [] });
-const recoveryStore = new RecoveryStore(path.join(userData, 'recovery.json'));
+const recoveryStore = new RecoveryClient(path.join(userData, 'recovery.json'));
 const pathGrants = new PathGrants();
 const pendingFileChanges = new Set();
 let fileChangeTimer = null;
@@ -115,20 +119,20 @@ function grantFolder(p, { writable = true } = {}) {
   });
 }
 
-function restorePathGrants() {
+async function restorePathGrants() {
   grantFolder(path.join(__dirname, '..', 'samples'), { writable: false });
   const folder = settings.get('openFolder', '');
   if (folder) grantFolder(folder);
   for (const file of settings.get('openTabs', []) || []) grantFile(file);
   for (const file of recentStore.get('files', []) || []) grantFile(file);
   for (const folderPath of recentStore.get('folders', []) || []) grantFolder(folderPath);
-  const recovery = recoveryStore.get();
+  const recovery = await recoveryStore.get();
   for (const draft of recovery.drafts || []) {
     if (draft.path) grantFile(draft.path);
   }
 }
 
-restorePathGrants();
+const pathGrantsReady = restorePathGrants();
 pendingOpenFiles = markdownFilesFromArgv(process.argv);
 pendingOpenFiles.forEach((file) => grantFile(file));
 
@@ -379,6 +383,10 @@ function registerIPC() {
     return r.filePaths[0];
   });
   handle('dialog:save-as', async (e, { defaultName }) => {
+    if (isSmoke && process.env.INKFLOW_TEST_SAVEPATH) {
+      grantFile(process.env.INKFLOW_TEST_SAVEPATH);
+      return process.env.INKFLOW_TEST_SAVEPATH;
+    }
     const r = await dialog.showSaveDialog(mainWin, {
       defaultPath: defaultName || '未命名.md',
       filters: [{ name: 'Markdown', extensions: ['md'] }],
@@ -439,8 +447,13 @@ function registerIPC() {
 
   handle('fs:write-file', (e, { path: p, content, options }) => {
     if (!pathGrants.allows(p, 'write')) return { ok: false, error: '路径未授权' };
+    markdownIndex.invalidate();
     return writeDocument(p, content, options || {});
   });
+
+  handle('fs:prepare-save-as', (e, payload) => prepareSaveAsAssets(payload || {}, {
+    allows: (p, access) => pathGrants.allows(p, access),
+  }));
 
   handle('fs:read-dir', async (e, dir, opts) => {
     if (!pathGrants.allows(dir, 'read')) return { ok: false, error: '路径未授权' };
@@ -451,6 +464,7 @@ function registerIPC() {
   });
 
   handle('fs:create', (e, { parent, name, isDir }) => {
+    markdownIndex.invalidate();
     try {
       const p = path.join(parent, name);
       if (!pathGrants.allows(parent, 'write') || !pathGrants.allows(p, 'write')) {
@@ -466,6 +480,7 @@ function registerIPC() {
   });
 
   handle('fs:rename', (e, { from, to }) => {
+    markdownIndex.invalidate();
     if (!pathGrants.allows(from, 'write') || !pathGrants.allows(to, 'write')) {
       return { ok: false, error: '路径未授权' };
     }
@@ -479,6 +494,7 @@ function registerIPC() {
   });
 
   handle('fs:delete', async (e, p) => {
+    markdownIndex.invalidate();
     if (!pathGrants.allows(p, 'write')) return { ok: false, error: '路径未授权' };
     try {
       await shell.trashItem(p);
@@ -554,8 +570,8 @@ function registerIPC() {
 
   // 列出库内全部 markdown 文件（供快速打开）
   handle('fs:walk-md', async (e, root) => {
-    if (!pathGrants.allows(root, 'read')) return [];
-    return walkMarkdown(root, { allows: (p) => pathGrants.allows(p, 'read') });
+    if (!pathGrants.allows(root, 'read')) return { ok: false, files: [], error: '路径未授权' };
+    return markdownIndex.get(root, { allows: (p) => pathGrants.allows(p, 'read') });
   });
 
   // ---- 窗口状态 ----
@@ -788,6 +804,7 @@ ${cssLinks.map((h) => `<link rel="stylesheet" href="${h}">`).join('\n')}
 
 // ---------- 生命周期 ----------
 app.whenReady().then(async () => {
+  await pathGrantsReady;
   const r = await startAssetServer({ pathGrants });
   assetServer = r.server;
   assetUrl = r.url;
@@ -855,6 +872,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('will-quit', () => {
+  recoveryStore.close();
   clearTimeout(fileChangeTimer);
   fileWatches.clear();
 });

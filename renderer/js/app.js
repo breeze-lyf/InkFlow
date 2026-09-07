@@ -117,7 +117,7 @@ const App = {
       return null;
     }
     if (response && response.ok === false) {
-      toast('无法读取文稿恢复记录：' + (response.error || '未知错误'));
+      toast('无法读取文稿恢复记录：' + (response.error || '未知错误'), 9000);
       return null;
     }
     const drafts = Array.isArray(response)
@@ -650,9 +650,18 @@ const App = {
       active: tab === this.activeTab(),
       updatedAt: Date.now(),
     };
+    // Only coalesce writes still waiting to start. A removal/clear is an ordering
+    // barrier and must never be overtaken by a newer edit.
+    const pending = tab._recoveryPending;
+    if (pending && pending.promise === tab._recoveryWrite) {
+      pending.draft = draft;
+      return pending.promise;
+    }
     const previous = tab._recoveryWrite || Promise.resolve();
+    const slot = { draft };
     tab._recoveryWrite = previous.then(async () => {
-      const result = await ink.saveRecovery(draft);
+      if (tab._recoveryPending === slot) delete tab._recoveryPending;
+      const result = await ink.saveRecovery(slot.draft);
       if (result === false || (result && result.ok === false)) {
         this._notifyPersistenceError('文稿恢复记录写入', result && result.error);
         return false;
@@ -662,6 +671,8 @@ const App = {
       this._notifyPersistenceError('文稿恢复记录写入', error && error.message);
       return false;
     });
+    slot.promise = tab._recoveryWrite;
+    tab._recoveryPending = slot;
     return tab._recoveryWrite;
   },
 
@@ -880,17 +891,38 @@ const App = {
         toast('该文稿已在另一个页签中打开');
         return false;
       }
-      const val = this._tabValue(tab);
+      let val = this._tabValue(tab);
+      const sourceValue = val;
       const oldKey = tab.key;
       const oldRecoveryKey = this._recoveryKey(tab);
+      let replacements = [];
       let r;
       try {
+        if (tab.path && typeof ink.prepareSaveAs === 'function') {
+          const prepared = await ink.prepareSaveAs(tab.path, p, val);
+          if (!prepared || !prepared.ok) {
+            toast('另存为失败：' + ((prepared && prepared.error) || '图片处理失败'), 6000);
+            return false;
+          }
+          if (!this.tabs.includes(tab) || tab.key !== oldKey || this._tabValue(tab) !== val) {
+            toast('图片处理期间文稿发生变化，请重新另存为');
+            return false;
+          }
+          val = prepared.content;
+          replacements = prepared.replacements;
+        }
         r = await ink.writeFile(p, val);
       } catch (error) {
         toast('另存为失败：' + ((error && error.message) || '请检查文件权限'));
         return false;
       }
       if (!r || !r.ok) { toast('另存为失败：' + ((r && r.error) || '')); return false; }
+      if (!this.tabs.includes(tab)) return false;
+      const liveValue = this._tabValue(tab);
+      if (tab.key !== oldKey || liveValue !== sourceValue) {
+        toast('副本已保存；保存期间的新修改仍保留在当前文稿，请重新另存为', 6000);
+        return false;
+      }
       const oldAutosaveTimer = this._autosaveTimers.get(oldKey);
       if (oldAutosaveTimer) clearTimeout(oldAutosaveTimer);
       this._autosaveTimers.delete(oldKey);
@@ -898,6 +930,11 @@ const App = {
       tab.key = p;
       tab.name = P.basename(p);
       Editor.rekey(oldKey, p);
+      if (replacements.length) {
+        const updated = SaveAsAssets.rewrite(liveValue, replacements);
+        tab.cachedValue = updated;
+        Editor.setValueForKey(p, updated);
+      }
       const recoveryOk = await this._finishSuccessfulWrite(tab, val, {
         clearConflict: true,
         previousRecoveryKey: oldRecoveryKey,

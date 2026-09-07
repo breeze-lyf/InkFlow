@@ -14,6 +14,41 @@ async function flushPromises() {
   await new Promise((resolve) => setImmediate(resolve));
 }
 
+test('a slow recovery write retains only the latest waiting snapshot without crossing removal', async () => {
+  const originalValue = App._tabValue;
+  const originalActive = App.activeTab;
+  const first = deferred();
+  const writes = [];
+  const tab = { key: 'untitled:1', cachedValue: 'first', savedValue: '', diskValue: '' };
+  global.ink = {
+    saveRecovery: (draft) => {
+      writes.push(draft.content);
+      return writes.length === 1 ? first.promise : Promise.resolve({ ok: true });
+    },
+    removeRecovery: async () => { writes.push('removed'); return { ok: true }; },
+  };
+  try {
+    App._tabValue = () => tab.cachedValue;
+    App.activeTab = () => tab;
+    const saving = App._writeRecovery(tab);
+    await flushPromises();
+    tab.cachedValue = 'second';
+    const second = App._writeRecovery(tab);
+    tab.cachedValue = 'latest';
+    assert.equal(App._writeRecovery(tab), second);
+    const removing = App._clearRecovery(tab);
+    tab.cachedValue = 'after removal';
+    const after = App._writeRecovery(tab);
+    first.resolve({ ok: true });
+    await Promise.all([saving, second, removing, after]);
+    assert.deepEqual(writes, ['first', 'latest', 'removed', 'after removal']);
+  } finally {
+    App._tabValue = originalValue;
+    App.activeTab = originalActive;
+    delete global.ink;
+  }
+});
+
 test('failed recovery removal keeps the tab recovery key for a later retry', async () => {
   const originalNotify = App._notifyPersistenceError;
   const tab = { key: '/notes/a.md', path: '/notes/a.md', recoveryKey: 'file:/notes/a.md' };

@@ -74,7 +74,7 @@ jobs:
       - name: Version consistency
         run: npm run version:check
 
-      - name: Source functional smoke (44 assertions)
+      - name: Source functional smoke (48 assertions)
         if: matrix.smoke
         run: npm run test:smoke
         env:
@@ -83,7 +83,7 @@ jobs:
       - name: Build unpacked application
         run: npm run ${{ matrix.pack }}
 
-      - name: Packaged functional smoke (44 assertions)
+      - name: Packaged functional smoke (48 assertions)
         if: matrix.smoke
         run: npm run test:packaged
         env:

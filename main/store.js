@@ -73,13 +73,37 @@ class Store {
       ? Math.min(configuredMax, MAX_CONFIGURED_STORE_BYTES)
       : MAX_STORE_BYTES;
     this.loadBarrier = '';
+    this.loadError = '';
+    this.preservedPath = '';
     this.data = { ...defaults };
     try {
       const raw = readUtf8FileBounded(file, this.maxBytes, this.fs);
-      this.data = { ...defaults, ...JSON.parse(raw) };
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)
+        || (dependencies.validate && !dependencies.validate(parsed))) {
+        throw new SyntaxError('存储文件结构无效');
+      }
+      this.data = { ...defaults, ...parsed };
     } catch (e) {
-      // 首次运行或文件损坏，使用默认值
-      if (e && e.code === 'STORE_TOO_LARGE') this.loadBarrier = e.message;
+      if (e && e.code === 'ENOENT') return;
+      this.loadError = `无法读取 ${path.basename(file)}：${errorText(e)}`;
+      this.loadBarrier = this.loadError;
+      if (dependencies.preserveCorrupt && e instanceof SyntaxError) {
+        const backup = `${file}.corrupt-${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;
+        try {
+          this.fs.copyFileSync(file, backup, fs.constants.COPYFILE_EXCL);
+          this.fs.chmodSync(backup, 0o600);
+          const fd = this.fs.openSync(backup, 'r');
+          try { this.fs.fsyncSync(fd); } finally { this.fs.closeSync(fd); }
+          bestEffortSyncDirectory(path.dirname(file), this.fs);
+          this.preservedPath = backup;
+          this.loadBarrier = '';
+          this.loadError += `。原件已保留至 ${backup}`;
+        } catch (backupError) {
+          this.loadError += `；原件备份失败：${errorText(backupError)}`;
+          this.loadBarrier = this.loadError;
+        }
+      }
     }
   }
 
